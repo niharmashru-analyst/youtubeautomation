@@ -43,8 +43,12 @@ def init():
             video_path TEXT,
             thumb_path TEXT,
             youtube_id TEXT,
+            drive_url TEXT,
             log TEXT DEFAULT '',
             error TEXT DEFAULT '')""")
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(projects)")}
+        if "drive_url" not in cols:
+            con.execute("ALTER TABLE projects ADD COLUMN drive_url TEXT")
         con.execute("""CREATE TABLE IF NOT EXISTS rules(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             rule TEXT NOT NULL UNIQUE,
@@ -80,7 +84,7 @@ def get_project(pid):
 def list_projects(limit=60):
     with connect() as con:
         return [dict(r) for r in con.execute(
-            "SELECT id,name,created_at,status,step,progress,youtube_id FROM projects ORDER BY created_at DESC LIMIT ?",
+            "SELECT id,name,created_at,status,step,progress,youtube_id,drive_url FROM projects ORDER BY created_at DESC LIMIT ?",
             (limit,))]
 
 
@@ -92,7 +96,7 @@ def create_project(pid, name, options, audio_path):
 
 
 ALLOWED = {"name", "status", "step", "progress", "options", "duration", "transcript", "segments",
-           "scenes", "seo", "video_path", "thumb_path", "youtube_id", "error"}
+           "scenes", "seo", "video_path", "thumb_path", "youtube_id", "drive_url", "error"}
 
 
 def update_project(pid, **fields):

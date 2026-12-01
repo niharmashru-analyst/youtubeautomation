@@ -5,36 +5,49 @@
   <h2>API keys <small class="muted">– all free; put them in the <code>.env</code> file (PC) or Environment (Render)</small></h2>
   <table class="keys">
     <tr><td>{{ '✅' if keys.gemini else '❌' }}</td><td><strong>GEMINI_API_KEY</strong> – transcription, scenes, SEO</td><td><a target="_blank" rel="noopener" href="https://aistudio.google.com/app/apikey">Get free key</a></td></tr>
-    <tr><td>{{ '✅' if keys.pexels else '⚪' }}</td><td><strong>PEXELS_API_KEY</strong> – free stock videos & photos (recommended)</td><td><a target="_blank" rel="noopener" href="https://www.pexels.com/api/">Get free key</a></td></tr>
-    <tr><td>{{ '✅' if keys.pixabay else '⚪' }}</td><td><strong>PIXABAY_API_KEY</strong> – more free stock videos & photos</td><td><a target="_blank" rel="noopener" href="https://pixabay.com/api/docs/">Get free key</a></td></tr>
-    <tr><td>{{ '✅' if keys.pollinations_key else '⚪' }}</td><td><strong>POLLINATIONS_API_KEY</strong> – optional; without it AI images still work but slower</td><td><a target="_blank" rel="noopener" href="https://enter.pollinations.ai">Optional key</a></td></tr>
-    <tr><td>{{ '✅' if keys.youtube_client else '❌' }}</td><td><strong>YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET</strong> – for uploading</td><td><a target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/credentials">Google Cloud</a></td></tr>
+    <tr><td>{{ '✅' if keys.pollinations_key else '⚪' }}</td><td><strong>POLLINATIONS_API_KEY</strong> – free AI images; works without a key too, just slower (≈15 s per image)</td><td><a target="_blank" rel="noopener" href="https://enter.pollinations.ai">Get free key</a></td></tr>
+    <tr><td>{{ '✅' if keys.unsplash else '⚪' }}</td><td><strong>UNSPLASH_ACCESS_KEY</strong> – optional, best-quality real photos (50 searches/hour free)</td><td><a target="_blank" rel="noopener" href="https://unsplash.com/oauth/applications">Get free key</a></td></tr>
+    <tr><td>✅</td><td><strong>Openverse + Wikimedia Commons</strong> – free real photos, no key needed</td><td></td></tr>
+    <tr><td>{{ '✅' if keys.pexels else '⚪' }}</td><td><strong>PEXELS_API_KEY / PIXABAY_API_KEY</strong> – only if you already have one (new keys are paused); enables stock video clips</td><td></td></tr>
+    <tr><td>{{ '✅' if keys.google_client else '❌' }}</td><td><strong>GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET</strong> – for Google Drive (and optional YouTube) upload</td><td><a target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/credentials">Google Cloud</a></td></tr>
     <tr><td>{{ '✅' if keys.custom_video else '⚪' }}</td><td><strong>CUSTOM_VIDEO_API_URL</strong> – optional own AI-video server (e.g. Wan2.2 on a big GPU)</td><td></td></tr>
   </table>
   <p class="muted small">After editing <code>.env</code>, close the black window and double-click <code>start.bat</code> again.</p>
 </section>
 
 <section class="card">
-  <h2>YouTube channel</h2>
-  {% if yt_connected %}
-    <p class="ok">✓ Connected{% if token_in_env %} (token stored in Environment – survives restarts){% endif %}</p>
-  {% else %}
-    <p>Not connected.</p>
-  {% endif %}
+  <h2>Google accounts <small class="muted">– log in once</small></h2>
   <p class="muted small">Redirect URI to add in Google Cloud → Credentials → your OAuth client:<br><code>{{ redirect_uri }}</code></p>
-  <a class="button" href="{{ url_for('youtube_connect') }}">{{ 'Reconnect' if yt_connected else 'Connect YouTube' }}</a>
-  {% if yt_connected %}
-    <a class="button ghost" href="{{ url_for('settings', reveal=1) }}">Show refresh token</a>
-    <form method="post" action="{{ url_for('youtube_disconnect') }}" style="display:inline"><button class="ghost danger">Disconnect</button></form>
-  {% endif %}
+  <table class="keys">
+    <tr>
+      <td>{{ '✅' if drive_connected else '⚪' }}</td>
+      <td><strong>Google Drive</strong> (recommended) – every finished video, thumbnail, captions file and title/description/tags file
+        goes into a <em>YT Auto Studio</em> folder in your Drive.{% if drive_token_in_env %} <small class="ok">Token saved in Environment.</small>{% endif %}</td>
+      <td style="white-space:nowrap">
+        <a class="button small" href="{{ url_for('google_connect', service='drive') }}">{{ 'Reconnect' if drive_connected else 'Connect Drive' }}</a>
+        {% if drive_connected %}<a class="button small ghost" href="{{ url_for('settings', reveal='drive') }}">Token</a>
+        <form method="post" action="{{ url_for('google_disconnect', service='drive') }}" style="display:inline"><button class="small ghost danger">✕</button></form>{% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td>{{ '✅' if yt_connected else '⚪' }}</td>
+      <td><strong>YouTube</strong> (optional) – direct upload to your channel.{% if yt_token_in_env %} <small class="ok">Token saved in Environment.</small>{% endif %}</td>
+      <td style="white-space:nowrap">
+        <a class="button small" href="{{ url_for('google_connect', service='youtube') }}">{{ 'Reconnect' if yt_connected else 'Connect YouTube' }}</a>
+        {% if yt_connected %}<a class="button small ghost" href="{{ url_for('settings', reveal='youtube') }}">Token</a>
+        <form method="post" action="{{ url_for('google_disconnect', service='youtube') }}" style="display:inline"><button class="small ghost danger">✕</button></form>{% endif %}
+      </td>
+    </tr>
+  </table>
   {% if refresh_token %}
   <div class="tokenbox">
-    <p><strong>Log in only once:</strong> copy this into your Environment as <code>YOUTUBE_REFRESH_TOKEN</code>
-    (Render → Environment, or your <code>.env</code> file). Keep it secret – it can upload to your channel.</p>
+    <p><strong>Log in only once:</strong> copy this into your Environment as
+    <code>{{ 'DRIVE_REFRESH_TOKEN' if reveal == 'drive' else 'YOUTUBE_REFRESH_TOKEN' }}</code>
+    (Render → Environment, or your <code>.env</code> file). Keep it secret.</p>
     <textarea readonly rows="3" onclick="this.select()">{{ refresh_token }}</textarea>
   </div>
   {% endif %}
-  <p class="muted small">If YouTube asks you to log in again every week: Google Cloud → OAuth consent screen → Audience → <strong>Publish app</strong> (“In production”). In “Testing” mode Google expires the login after 7 days.</p>
+  <p class="muted small">If Google asks you to log in again every week: Google Cloud → OAuth consent screen → Audience → <strong>Publish app</strong> (“In production”). In “Testing” mode Google expires the login after 7 days.</p>
 </section>
 
 <section class="card">

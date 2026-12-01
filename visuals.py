@@ -4,13 +4,15 @@ import os
 import time
 import random
 import hashlib
+import re
 from pathlib import Path
 from urllib.parse import quote
 
 import requests
 from PIL import Image, ImageDraw, ImageFilter
 
-UA = {"User-Agent": "yt-auto-studio/1.0"}
+UA = {"User-Agent": "YTAutoStudio/1.1 (personal YouTube video tool; python-requests)"}
+OK_LICENSES = ("cc0", "public domain", "pdm", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "attribution")
 TIMEOUT = 40
 _last_pollinations = [0.0]
 
@@ -76,6 +78,73 @@ def pixabay_photo(query, ratio, used):
         url = h.get("largeImageURL")
         if url and url not in used:
             return url, f"Pixabay · {h.get('user', '')}"
+    raise NoResult("no photo")
+
+
+def unsplash_photo(query, ratio, used):
+    """Free key from unsplash.com/developers (demo: 50 searches/hour)."""
+    key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
+    if not key:
+        raise NoResult("no key")
+    o = {"9:16": "portrait", "16:9": "landscape"}.get(ratio, "squarish")
+    h = {"Authorization": f"Client-ID {key}", **UA}
+    r = requests.get("https://api.unsplash.com/search/photos", headers=h, timeout=TIMEOUT,
+                     params={"query": query, "orientation": o, "per_page": 15, "content_filter": "high"})
+    r.raise_for_status()
+    for p in r.json().get("results", []):
+        url = p["urls"]["raw"] + "&w=2000&q=85&fm=jpg"
+        if p["urls"]["raw"] in used or url in used:
+            continue
+        try:  # Unsplash asks apps to report downloads
+            requests.get(p["links"]["download_location"], headers=h, timeout=15)
+        except Exception:  # noqa: BLE001
+            pass
+        return url, f"Photo by {p.get('user', {}).get('name', '')} on Unsplash"
+    raise NoResult("no photo")
+
+
+def openverse_photo(query, ratio, used):
+    """Openly licensed images, no key needed (anonymous use is rate-limited)."""
+    ar = {"9:16": "tall", "16:9": "wide"}.get(ratio, "square")
+    params = {"q": query, "license_type": "commercial,modification", "page_size": 20, "mature": "false"}
+    r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=TIMEOUT,
+                     params={**params, "aspect_ratio": ar, "size": "large"})
+    r.raise_for_status()
+    results = r.json().get("results", [])
+    if not results:  # retry without shape/size filters
+        r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=TIMEOUT, params=params)
+        r.raise_for_status()
+        results = r.json().get("results", [])
+    for it in results:
+        url = it.get("url")
+        if not url or url in used or min(it.get("width") or 999, it.get("height") or 999) < 500:
+            continue
+        lic = f"{(it.get('license') or '').upper()} {it.get('license_version') or ''}".strip()
+        return url, f"{it.get('creator') or 'Unknown'} ({'CC ' + lic if lic and not lic.startswith(('CC0', 'PDM')) else lic}) via Openverse – {it.get('foreign_landing_url', '')}"
+    raise NoResult("no photo")
+
+
+def wikimedia_photo(query, ratio, used):
+    """Wikimedia Commons, no key needed. Only free licences (PD / CC0 / CC BY / CC BY-SA) are used."""
+    r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA, timeout=TIMEOUT, params={
+        "action": "query", "format": "json", "generator": "search", "gsrsearch": f"filetype:bitmap {query}",
+        "gsrnamespace": 6, "gsrlimit": 20, "prop": "imageinfo", "iiprop": "url|size|extmetadata",
+        "iiurlwidth": 1920})
+    r.raise_for_status()
+    pages = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 0))
+    want_tall = ratio == "9:16"
+    pages.sort(key=lambda p: 0 if ((p.get("imageinfo") or [{}])[0].get("height", 0) > (p.get("imageinfo") or [{}])[0].get("width", 1)) == want_tall else 1)
+    for p in pages:
+        info = (p.get("imageinfo") or [{}])[0]
+        meta = info.get("extmetadata", {})
+        lic = (meta.get("LicenseShortName", {}).get("value") or "").strip()
+        url = info.get("thumburl") or info.get("url")
+        if not url or url in used or min(info.get("width", 0), info.get("height", 0)) < 600:
+            continue
+        if not lic or not any(x in lic.lower() for x in OK_LICENSES) or re.search(r"\b(nc|nd)\b", lic.lower()):
+            continue
+        artist = re.sub(r"<[^>]+>", "", meta.get("Artist", {}).get("value") or "Unknown").strip()[:80]
+        return url, f"{artist} ({lic}) via Wikimedia Commons – {info.get('descriptionurl', '')}"
     raise NoResult("no photo")
 
 
@@ -174,7 +243,8 @@ def gradient_card(dest, size, seed):
 # ---------------- main entry ----------------
 def fetch_for_scene(scene, idx, folder, ratio, size, media_type, used, log=None, skip_first=0):
     """Fill scene['image'] (file name in folder), scene['kind'] (image|video) and scene['source']."""
-    order = [s.strip() for s in os.environ.get("IMAGE_SOURCES", "pexels,pixabay,pollinations").split(",") if s.strip()]
+    order = [s.strip() for s in os.environ.get(
+        "IMAGE_SOURCES", "unsplash,pexels,pixabay,openverse,wikimedia,pollinations").split(",") if s.strip()]
     query = scene.get("search_query") or "abstract background"
     prompt = scene.get("image_prompt") or query
     seed = int(hashlib.md5(f"{prompt}{idx}{skip_first}".encode()).hexdigest()[:8], 16)
@@ -190,11 +260,16 @@ def fetch_for_scene(scene, idx, folder, ratio, size, media_type, used, log=None,
     if media_type == "video":
         attempts += [("pexels-video", lambda: pexels_video(query, ratio, used, size)),
                      ("pixabay-video", lambda: pixabay_video(query, ratio, used, size))]
-    table = {"pexels": lambda: pexels_photo(query, ratio, used),
+    table = {"unsplash": lambda: unsplash_photo(query, ratio, used),
+             "openverse": lambda: openverse_photo(query, ratio, used),
+             "wikimedia": lambda: wikimedia_photo(query, ratio, used),
+             "pexels": lambda: pexels_photo(query, ratio, used),
              "pixabay": lambda: pixabay_photo(query, ratio, used),
              "pollinations": lambda: pollinations(prompt, ratio, size, seed)}
-    if media_type == "ai":  # AI images first
+    if media_type == "ai":  # AI images first, stock photos only as backup
         order = ["pollinations"] + [o for o in order if o != "pollinations"]
+    else:  # photos / videos: AI image is the last resort before a plain background
+        order = [o for o in order if o != "pollinations"] + (["pollinations"] if "pollinations" in order else [])
     attempts += [(name, table[name]) for name in order if name in table]
 
     for name, fn in attempts:

@@ -11,13 +11,15 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
-      - key: PEXELS_API_KEY
+      - key: POLLINATIONS_API_KEY
         sync: false
-      - key: PIXABAY_API_KEY
+      - key: UNSPLASH_ACCESS_KEY
         sync: false
-      - key: YOUTUBE_CLIENT_ID
+      - key: GOOGLE_CLIENT_ID
         sync: false
-      - key: YOUTUBE_CLIENT_SECRET
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: DRIVE_REFRESH_TOKEN
         sync: false
       - key: YOUTUBE_REFRESH_TOKEN
         sync: false

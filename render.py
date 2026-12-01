@@ -260,3 +260,17 @@ def make_thumbnail(folder, scenes, seo, title_fallback):
     for p in folder.glob("_thumbframe*"):
         p.unlink(missing_ok=True)
     return out
+
+
+def write_srt(segments, dest):
+    def ts(t):
+        ms = int(round(t * 1000))
+        h, ms = divmod(ms, 3600000)
+        m, ms = divmod(ms, 60000)
+        s, ms = divmod(ms, 1000)
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+    lines = []
+    for i, s in enumerate(segments, 1):
+        lines += [str(i), f"{ts(s['start'])} --> {ts(s['end'])}", s["text"], ""]
+    Path(dest).write_text("\n".join(lines), encoding="utf-8")
+    return dest

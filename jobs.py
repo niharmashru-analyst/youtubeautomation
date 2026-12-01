@@ -9,6 +9,7 @@ import ai
 import visuals
 import render
 import youtube_api
+import google_drive
 
 _q = queue.Queue()
 _started = False
@@ -110,11 +111,54 @@ def run(pid, action="full", feedback="", scene_ids=None):
     thumb = render.make_thumbnail(folder, scenes, seo, seo.get("title") or p["name"])
     db.update_project(pid, video_path=str(video), thumb_path=str(thumb))
 
+    render.write_srt(segments, folder / "captions.srt")
+
     # 5. upload (optional)
-    if opts.get("auto_upload") and action == "full" and not p.get("youtube_id"):
+    dest = opts.get("destination", "drive")
+    if action == "full" and dest == "drive" and not p.get("drive_url") and google_drive.connected():
+        upload_drive(pid)
+    elif action == "full" and dest == "youtube" and not p.get("youtube_id") and youtube_api.connected():
         upload(pid)
     else:
-        db.update_project(pid, status="review", step="Ready – review and upload", progress=100)
+        db.update_project(pid, status="review", step="Ready – review, download or upload", progress=100)
+
+
+def _description(p, seo):
+    description = seo.get("description", "")
+    tags_line = " ".join(seo.get("hashtags") or [])
+    if tags_line and tags_line not in description:
+        description = (description + "\n\n" + tags_line).strip()
+    skip = ("Pollinations", "Generated", "Your upload", "Custom AI")
+    credits = sorted({s.get("source", "") for s in p.get("scenes") or [] if s.get("source") and not s["source"].startswith(skip)})
+    if credits:
+        block = "\n\nVisual credits:\n" + "\n".join(credits)
+        description = (description[:max(0, 4800 - len(block))] + block)[:4900]
+    return description
+
+
+def upload_drive(pid):
+    p = db.get_project(pid)
+    seo = p.get("seo") or {}
+    folder = db.PROJECTS / pid
+    _step(pid, "Uploading to Google Drive", 92)
+    used_ai = any(("Pollinations" in (s.get("source") or "")) or ("Custom AI" in (s.get("source") or "")) for s in p.get("scenes") or [])
+    details = folder / "youtube_details.txt"
+    details.write_text(
+        "TITLE\n" + (seo.get("title") or p["name"]) + "\n\n"
+        + ("OTHER TITLE IDEAS\n" + "\n".join(seo.get("title_options") or []) + "\n\n" if seo.get("title_options") else "")
+        + "DESCRIPTION\n" + _description(p, seo) + "\n\n"
+        + "TAGS (paste in YouTube Studio → Show more → Tags)\n" + ", ".join(seo.get("tags") or []) + "\n\n"
+        + "THUMBNAIL TEXT\n" + (seo.get("thumbnail_text") or "") + "\n\n"
+        + ("NOTE: uses AI-generated images – in YouTube Studio answer YES to 'Altered or synthetic content'.\n" if used_ai else ""),
+        encoding="utf-8")
+    name = (seo.get("title") or p["name"])[:90]
+    link = google_drive.upload_project([
+        (folder / "final_video.mp4", "video/mp4"), (folder / "thumbnail.jpg", "image/jpeg"),
+        (details, "text/plain"), (folder / "captions.srt", "application/x-subrip"),
+    ], f"{p['created_at'][:10]} – {name}", log=lambda m: db.log(pid, m))
+    db.update_project(pid, drive_url=link, status="uploaded", step="Saved to Google Drive", progress=100)
+    db.log(pid, f"Google Drive folder: {link}")
+    return link
 
 
 def upload(pid, overrides=None):
@@ -122,13 +166,7 @@ def upload(pid, overrides=None):
     opts, seo = p["options"], dict(p.get("seo") or {})
     seo.update({k: v for k, v in (overrides or {}).items() if v is not None})
     _step(pid, "Uploading to YouTube", 92)
-    description = seo.get("description", "")
-    tags_line = " ".join(seo.get("hashtags") or [])
-    if tags_line and tags_line not in description:
-        description = (description + "\n\n" + tags_line).strip()
-    credits = sorted({s.get("source", "") for s in p.get("scenes") or [] if s.get("source", "").startswith(("Pexels", "Pixabay"))})
-    if credits:
-        description += "\n\nVisuals: " + ", ".join(credits)[:600]
+    description = _description(p, seo)
     used_ai = any(("Pollinations" in (s.get("source") or "")) or ("Custom AI" in (s.get("source") or "")) for s in p.get("scenes") or [])
     shorts = opts.get("ratio") == "9:16" and (p.get("duration") or 0) <= 180
     vid, thumb_ok = youtube_api.upload(
@@ -141,10 +179,10 @@ def upload(pid, overrides=None):
     return vid
 
 
-def enqueue_upload(pid, overrides):
+def enqueue_upload(pid, overrides, target="youtube"):
     def job():
         try:
-            upload(pid, overrides)
+            upload_drive(pid) if target == "drive" else upload(pid, overrides)
         except Exception as e:  # noqa: BLE001
             db.log(pid, "Upload error: " + str(e))
             db.update_project(pid, status="review", step="Upload failed – see log", error=str(e)[:800])

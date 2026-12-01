@@ -8,6 +8,7 @@
 <section class="card" id="progressCard">
   <div class="progress"><div id="bar" style="width: {{ p.progress or 0 }}%"></div></div>
   <p id="step"><strong>{{ p.step }}</strong></p>
+  {% if p.drive_url %}<p class="ok">✓ Saved in Google Drive: <a target="_blank" rel="noopener" href="{{ p.drive_url }}">open folder</a></p>{% endif %}
   {% if p.youtube_id %}<p class="ok">✓ On YouTube: <a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v={{ p.youtube_id }}">youtube.com/watch?v={{ p.youtube_id }}</a></p>{% endif %}
   <p id="ytlink"></p>
   {% if p.status == 'error' %}<p class="err">{{ p.error }}</p>
@@ -22,10 +23,11 @@
     <video class="player {{ 'vertical' if p.options.ratio == '9:16' else '' }}" controls preload="metadata"
       src="{{ url_for('project_file', pid=p.id, name='final_video.mp4') }}?v={{ p.updated_at }}"></video>
     <p><a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='final_video.mp4', download=1) }}">Download MP4</a>
-    {% if p.thumb_path %}<a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='thumbnail.jpg', download=1) }}">Download thumbnail</a>{% endif %}</p>
+    {% if p.thumb_path %}<a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='thumbnail.jpg', download=1) }}">Download thumbnail</a>{% endif %}
+    <a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='captions.srt', download=1) }}">Captions (.srt)</a></p>
   </div>
   <div>
-    <h2>YouTube details</h2>
+    <h2>Title, description & tags</h2>
     {% if p.thumb_path %}<img class="thumb" src="{{ url_for('project_file', pid=p.id, name='thumbnail.jpg') }}?v={{ p.updated_at }}" alt="Thumbnail">{% endif %}
     <form method="post" action="{{ url_for('save_seo', pid=p.id) }}">
       <label>Title <small class="muted">(max 100)</small><input name="title" maxlength="100" value="{{ seo.title }}"></label>
@@ -39,8 +41,9 @@
         <label class="span2">Schedule publish (optional, your local time)<input type="datetime-local" name="publish_at" value="{{ (p.options.publish_at or '')[:16] }}"></label>
       </div>
       <button name="do" value="save" class="ghost">Save</button>
+      <button name="do" value="drive" {% if not drive_connected %}disabled title="Connect Google Drive in Settings"{% endif %}>{{ 'Save to Drive again' if p.drive_url else 'Save to Google Drive' }}</button>
       {% if not p.youtube_id %}<button name="do" value="upload" {% if not yt_connected %}disabled title="Connect YouTube in Settings"{% endif %}>Upload to YouTube ↑</button>{% endif %}
-      {% if not yt_connected %}<p class="muted small">Connect YouTube once in <a href="{{ url_for('settings') }}">Settings</a> to enable upload.</p>{% endif %}
+      {% if not yt_connected and not drive_connected %}<p class="muted small">Connect Google Drive (or YouTube) once in <a href="{{ url_for('settings') }}">Settings</a> to enable upload.</p>{% endif %}
     </form>
   </div>
 </section>

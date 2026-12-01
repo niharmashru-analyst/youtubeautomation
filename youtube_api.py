@@ -12,11 +12,18 @@ class YouTubeError(RuntimeError):
     pass
 
 
+def client_id():
+    return (os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("YOUTUBE_CLIENT_ID") or "").strip()
+
+
+def client_secret():
+    return (os.environ.get("GOOGLE_CLIENT_SECRET") or os.environ.get("YOUTUBE_CLIENT_SECRET") or "").strip()
+
+
 def client_config(redirect_uri):
-    cid = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
-    secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
+    cid, secret = client_id(), client_secret()
     if not cid or not secret:
-        raise YouTubeError("Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to your .env / Render Environment first.")
+        raise YouTubeError("Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env / Render Environment first.")
     return {"web": {"client_id": cid, "client_secret": secret,
                     "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": TOKEN_URI,
                     "redirect_uris": [redirect_uri]}}
@@ -39,7 +46,7 @@ def refresh_token():
 
 
 def connected():
-    return bool(refresh_token()) and bool(os.environ.get("YOUTUBE_CLIENT_ID"))
+    return bool(refresh_token()) and bool(client_id())
 
 
 def credentials():
@@ -49,8 +56,7 @@ def credentials():
     if not rt:
         raise YouTubeError("YouTube is not connected. Open Settings → Connect YouTube (one time).")
     creds = Credentials(token=None, refresh_token=rt, token_uri=TOKEN_URI,
-                        client_id=os.environ.get("YOUTUBE_CLIENT_ID", "").strip(),
-                        client_secret=os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip(), scopes=SCOPES)
+                        client_id=client_id(), client_secret=client_secret(), scopes=SCOPES)
     try:
         creds.refresh(Request())
     except Exception as e:  # noqa: BLE001

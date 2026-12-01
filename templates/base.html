@@ -10,7 +10,7 @@
   <a href="{{ url_for('index') }}" class="brand"><span class="logo">▶</span> YT Auto Studio</a>
   <nav>
     <a href="{{ url_for('index') }}">Studio</a>
-    <a href="{{ url_for('settings') }}">Settings {% if not yt_connected %}<span class="dot warn" title="YouTube not connected"></span>{% else %}<span class="dot ok" title="YouTube connected"></span>{% endif %}</a>
+    <a href="{{ url_for('settings') }}">Settings {% if not (yt_connected or drive_connected) %}<span class="dot warn" title="Google Drive / YouTube not connected"></span>{% else %}<span class="dot ok" title="Connected"></span>{% endif %}</a>
     {% if has_password and session.get('ok') %}<a href="{{ url_for('logout') }}">Log out</a>{% endif %}
   </nav>
 </header>
@@ -20,6 +20,6 @@
 {% endif %}{% endwith %}
 {% block content %}{% endblock %}
 </main>
-<footer>Free-tier first · Gemini · Pexels / Pixabay · FFmpeg · YouTube Data API</footer>
+<footer>Free-tier first · Gemini · Pexels / Pixabay · FFmpeg · Google Drive · YouTube</footer>
 </body>
 </html>

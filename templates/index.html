@@ -1,12 +1,12 @@
 {% extends "base.html" %}{% block content %}
 {% if not keys.gemini %}<div class="flash error">GEMINI_API_KEY is missing – nothing can be transcribed. See <a href="{{ url_for('settings') }}">Settings</a>.</div>{% endif %}
-{% if not keys.pexels and not keys.pixabay %}<div class="flash warn">No Pexels/Pixabay key yet: visuals will come only from the slower free AI image service. Free keys take 1 minute – see <a href="{{ url_for('settings') }}">Settings</a>.</div>{% endif %}
+{% if not keys.pollinations_key %}<div class="flash warn">Tip: without a free Pollinations key, AI images come about one every 15 seconds (a 60-second Short ≈ 4 minutes extra). A free key removes that wait – see <a href="{{ url_for('settings') }}">Settings</a>.</div>{% endif %}
 
 <section class="hero">
   <div>
-    <p class="eyebrow">AUDIO → VIDEO → YOUTUBE</p>
+    <p class="eyebrow">AUDIO → VIDEO → DRIVE / YOUTUBE</p>
     <h1>Drop your voice-over.<br><span>Get a finished video.</span></h1>
-    <p class="muted">Transcribe, plan scenes, fetch free footage, add captions, render, write SEO and upload – automatically.</p>
+    <p class="muted">Transcribe, plan scenes, create free visuals, add captions, render, write SEO and upload – automatically.</p>
   </div>
 </section>
 
@@ -22,20 +22,25 @@
     <label>Caption script
       <select name="script"><option value="devanagari">हिंदी (Devanagari)</option><option value="roman">Hinglish (Roman letters)</option><option value="gujarati">ગુજરાતી (Gujarati)</option><option value="english">English</option></select></label>
     <label>Visuals
-      <select name="media"><option value="video">Stock video clips (best)</option><option value="photo">Stock photos + motion (fastest)</option><option value="ai">AI images (Pollinations)</option></select></label>
+      <select name="media"><option value="ai" selected>AI images made for each scene (free)</option><option value="photo">Real free photos (Unsplash / Openverse / Wikimedia)</option>{% if keys.pexels or keys.pixabay or keys.custom_video %}<option value="video">Stock video clips (Pexels / Pixabay key)</option>{% endif %}</select></label>
     <label>Platform
       <select name="platform"><option>YouTube Shorts</option><option>YouTube long video</option><option>Instagram Reels</option></select></label>
     <label>Visual style
       <input name="style" value="Cinematic, realistic, bright" maxlength="120"></label>
     <label>Category
       <select name="category">{% for id, n in categories %}<option value="{{ id }}">{{ n }}</option>{% endfor %}</select></label>
-    <label>YouTube visibility
+    <label>When the video is ready
+      <select name="destination">
+        <option value="drive" {% if drive_connected or not yt_connected %}selected{% endif %}>Save to Google Drive{% if not drive_connected %} (connect in Settings){% endif %}</option>
+        <option value="youtube" {% if yt_connected and not drive_connected %}selected{% endif %}>Upload to YouTube{% if not yt_connected %} (connect in Settings){% endif %}</option>
+        <option value="none">Just keep it here</option>
+      </select></label>
+    <label>YouTube visibility <small>(only for YouTube upload)</small>
       <select name="privacy"><option value="private">Private (safe for testing)</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label>
-    <label>Schedule publish (optional)
+    <label>YouTube schedule (optional)
       <input type="datetime-local" name="publish_at"></label>
     <div class="checks span2">
       <label class="check"><input type="checkbox" name="captions" checked> Burn-in captions</label>
-      <label class="check"><input type="checkbox" name="auto_upload" {% if not yt_connected %}disabled{% endif %}> Upload to YouTube automatically when done {% if not yt_connected %}<small>(connect YouTube in Settings)</small>{% endif %}</label>
       <label class="check"><input type="checkbox" name="ai_label"> Mark as altered/synthetic content</label>
     </div>
     <div class="span2"><button type="submit" class="big">Create video →</button></div>

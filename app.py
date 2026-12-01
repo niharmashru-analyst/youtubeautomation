@@ -19,6 +19,7 @@ from werkzeug.utils import secure_filename
 import db
 import jobs
 import youtube_api
+import google_drive
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # correct https:// behind Render etc.
@@ -75,7 +76,8 @@ def logout():
 
 @app.context_processor
 def globals_():
-    return {"yt_connected": youtube_api.connected(), "has_password": bool(password())}
+    return {"yt_connected": youtube_api.connected(), "drive_connected": google_drive.connected(),
+            "has_password": bool(password())}
 
 
 # ---------------- home ----------------
@@ -88,7 +90,8 @@ def index():
 def key_status():
     return {"gemini": bool(os.environ.get("GEMINI_API_KEY")), "pexels": bool(os.environ.get("PEXELS_API_KEY")),
             "pixabay": bool(os.environ.get("PIXABAY_API_KEY")),
-            "youtube_client": bool(os.environ.get("YOUTUBE_CLIENT_ID") and os.environ.get("YOUTUBE_CLIENT_SECRET")),
+            "unsplash": bool(os.environ.get("UNSPLASH_ACCESS_KEY")),
+            "google_client": bool(youtube_api.client_id() and youtube_api.client_secret()),
             "pollinations_key": bool(os.environ.get("POLLINATIONS_API_KEY")),
             "custom_video": bool(os.environ.get("CUSTOM_VIDEO_API_URL"))}
 
@@ -118,9 +121,9 @@ def create():
         "script": form.get("script", "devanagari"),
         "platform": form.get("platform", "YouTube Shorts"),
         "style": form.get("style", "Cinematic, realistic"),
-        "media": form.get("media", "video") if form.get("media") in ("video", "photo", "ai") else "video",
+        "media": form.get("media", "ai") if form.get("media") in ("video", "photo", "ai") else "ai",
         "captions": form.get("captions") == "on",
-        "auto_upload": form.get("auto_upload") == "on",
+        "destination": form.get("destination", "drive") if form.get("destination") in ("drive", "youtube", "none") else "drive",
         "privacy": privacy if privacy in ("private", "unlisted", "public") else "private",
         "category": form.get("category", "22"),
         "ai_label": form.get("ai_label") == "on",
@@ -198,7 +201,16 @@ def save_seo(pid):
     if opts["publish_at"]:
         opts["privacy"] = "private"
     db.update_project(pid, seo=seo, options=opts)
-    if request.form.get("do") == "upload":
+    if request.form.get("do") == "drive":
+        if not p.get("video_path"):
+            flash("The video is not ready yet.", "error")
+        elif not google_drive.connected():
+            flash("Connect Google Drive in Settings first (one time only).", "error")
+        else:
+            jobs.enqueue_upload(pid, {}, target="drive")
+            db.update_project(pid, status="working", step="Uploading to Google Drive")
+            flash("Saving to Google Drive…", "success")
+    elif request.form.get("do") == "upload":
         if not p.get("video_path"):
             flash("The video is not ready yet.", "error")
         elif p.get("youtube_id"):
@@ -344,35 +356,47 @@ def rules_import():
 # ---------------- settings + YouTube ----------------
 @app.route("/settings")
 def settings():
-    reveal = request.args.get("reveal") == "1"
-    return render_template("settings.html", keys=key_status(), hosted=HOSTED,
-                           refresh_token=youtube_api.refresh_token() if reveal else None,
-                           token_in_env=bool(os.environ.get("YOUTUBE_REFRESH_TOKEN")),
-                           redirect_uri=request.url_root.rstrip("/") + url_for("youtube_callback"),
+    reveal = request.args.get("reveal")
+    return render_template("settings.html", keys=key_status(), hosted=HOSTED, reveal=reveal,
+                           refresh_token=SERVICES[reveal].refresh_token() if reveal in SERVICES else None,
+                           yt_token_in_env=bool(os.environ.get("YOUTUBE_REFRESH_TOKEN")),
+                           drive_token_in_env=bool(os.environ.get("DRIVE_REFRESH_TOKEN")),
+                           redirect_uri=callback_url(),
                            rules_env="\n".join(r["rule"] for r in db.list_rules(active_only=True)))
 
 
-@app.route("/youtube/connect")
-def youtube_connect():
+SERVICES = {"youtube": youtube_api, "drive": google_drive}
+LABEL = {"youtube": "YouTube", "drive": "Google Drive"}
+
+
+def callback_url():
+    return request.url_root.rstrip("/") + url_for("google_callback")
+
+
+@app.route("/google/connect/<service>")
+def google_connect(service):
+    if service not in SERVICES:
+        abort(404)
     try:
-        flow = youtube_api.make_flow(request.url_root.rstrip("/") + url_for("youtube_callback"))
-        url, state = flow.authorization_url(access_type="offline", prompt="consent", include_granted_scopes="true")
-        session["yt_state"], session["yt_verifier"] = state, flow.code_verifier
+        flow = SERVICES[service].make_flow(callback_url())
+        url, state = flow.authorization_url(access_type="offline", prompt="consent")
+        session["g_state"], session["g_verifier"], session["g_service"] = state, flow.code_verifier, service
         return redirect(url)
     except Exception as e:  # noqa: BLE001
         flash(str(e), "error")
         return redirect(url_for("settings"))
 
 
-@app.route("/youtube/callback")
-def youtube_callback():
+@app.route("/google/callback")
+def google_callback():
+    service = session.get("g_service", "drive")
     try:
         if request.args.get("error"):
             raise RuntimeError("Google said: " + request.args["error"])
-        if request.args.get("state") != session.get("yt_state"):
-            raise RuntimeError("Login session mismatch – click Connect YouTube again.")
-        flow = youtube_api.make_flow(request.url_root.rstrip("/") + url_for("youtube_callback"))
-        flow.code_verifier = session.pop("yt_verifier", None)
+        if request.args.get("state") != session.get("g_state"):
+            raise RuntimeError("Login session mismatch – click Connect again.")
+        flow = SERVICES[service].make_flow(callback_url())
+        flow.code_verifier = session.pop("g_verifier", None)
         os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
         if request.url.startswith("http://") and request.host.split(":")[0] in ("127.0.0.1", "localhost"):
             os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # local PC only
@@ -381,19 +405,22 @@ def youtube_callback():
         if not rt:
             raise RuntimeError("Google did not return a refresh token. Remove the app at "
                                "myaccount.google.com/permissions and connect again.")
-        youtube_api.save_refresh_token(rt)
-        flash("YouTube connected! " + ("Now copy your refresh token below into YOUTUBE_REFRESH_TOKEN so you never "
-                                       "have to log in again after a restart." if HOSTED else ""), "success")
-        return redirect(url_for("settings", reveal="1" if HOSTED else None))
+        SERVICES[service].save_refresh_token(rt)
+        flash(f"{LABEL[service]} connected! " + ("Now copy the refresh token below into your Environment so you never "
+                                                 "have to log in again after a restart." if HOSTED else ""), "success")
+        return redirect(url_for("settings", reveal=service if HOSTED else None))
     except Exception as e:  # noqa: BLE001
-        flash("YouTube connection failed: " + str(e)[:400], "error")
+        flash(f"{LABEL.get(service, 'Google')} connection failed: " + str(e)[:400], "error")
         return redirect(url_for("settings"))
 
 
-@app.post("/youtube/disconnect")
-def youtube_disconnect():
-    db.delete_setting("youtube_refresh_token")
-    flash("Disconnected (if YOUTUBE_REFRESH_TOKEN is set in Environment, remove it there too).", "success")
+@app.post("/google/disconnect/<service>")
+def google_disconnect(service):
+    if service not in SERVICES:
+        abort(404)
+    db.delete_setting("youtube_refresh_token" if service == "youtube" else "drive_refresh_token")
+    env = "YOUTUBE_REFRESH_TOKEN" if service == "youtube" else "DRIVE_REFRESH_TOKEN"
+    flash(f"Disconnected (if {env} is set in Environment, remove it there too).", "success")
     return redirect(url_for("settings"))
 
 
