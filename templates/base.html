@@ -1,7 +1,25 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Video Studio</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body><header><a href="{{ url_for('index') }}" class="brand">✦ AI Video Studio</a><span>Audio → Video → YouTube</span></header>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}YT Auto Studio{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <a href="{{ url_for('index') }}" class="brand"><span class="logo">▶</span> YT Auto Studio</a>
+  <nav>
+    <a href="{{ url_for('index') }}">Studio</a>
+    <a href="{{ url_for('settings') }}">Settings {% if not yt_connected %}<span class="dot warn" title="YouTube not connected"></span>{% else %}<span class="dot ok" title="YouTube connected"></span>{% endif %}</a>
+    {% if has_password and session.get('ok') %}<a href="{{ url_for('logout') }}">Log out</a>{% endif %}
+  </nav>
+</header>
 <main>
-{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="messages">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
+<div class="flashes">{% for c, m in messages %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}</div>
+{% endif %}{% endwith %}
 {% block content %}{% endblock %}
-</main><footer>Free-quota-first starter · Keep API keys private</footer></body></html>
+</main>
+<footer>Free-tier first · Gemini · Pexels / Pixabay · FFmpeg · YouTube Data API</footer>
+</body>
+</html>

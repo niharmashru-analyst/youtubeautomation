@@ -1,18 +1,115 @@
-{% extends "base.html" %}{% block content %}
-<a href="{{ url_for('index') }}" class="back">← All projects</a>
-<section class="hero compact"><div><p class="eyebrow">PROJECT {{ p.id }}</p><h1>{{ p.name }}</h1><p>{{ p.status }} · {{ p.ratio }} · {{ p.language }}</p></div><div class="pill">{{ "YouTube connected" if youtube_connected else "YouTube not connected" }}</div></section>
-<section class="panel"><h2>1 · Transcript</h2><form method="post" action="{{ url_for('save_transcript', pid=p.id) }}"><textarea name="transcript" rows="10">{{ p.transcript or '' }}</textarea><button type="submit">Save transcript</button></form></section>
-<section class="panel"><h2>2 · SEO package</h2>{% if seo %}<p><strong>Recommended title</strong><br>{{ seo.recommended_title }}</p><p><strong>Title options</strong></p><ul>{% for t in seo.title_options or [] %}<li>{{ t }}</li>{% endfor %}</ul><p><strong>Description</strong></p><pre>{{ seo.description }}</pre><p><strong>Tags</strong><br>{{ (seo.tags or [])|join(', ') }}</p><p><strong>Hashtags</strong><br>{{ (seo.hashtags or [])|join(' ') }}</p>{% else %}<p class="muted">No SEO data yet.</p>{% endif %}
-<form method="post" action="{{ url_for('refresh_ai', pid=p.id) }}"><label>Platform/style refresh <select name="platform"><option>YouTube Shorts</option><option>YouTube Long Video</option><option>Instagram Reels</option></select></label><button class="secondary" type="submit">Refresh SEO + Meta prompt</button></form></section>
-<section class="panel"><h2>3 · Meta AI prompt</h2><p class="muted">Copy this prompt into Meta AI. The app does not claim to control Meta AI automatically.</p><textarea rows="10" readonly>{{ p.meta_prompt or '' }}</textarea><button type="button" onclick="copyPrompt()">Copy prompt</button><script>function copyPrompt(){navigator.clipboard.writeText(document.querySelector('textarea[readonly]').value).then(()=>alert('Prompt copied'))}</script>
-<h3>Upload Meta AI result</h3><form method="post" enctype="multipart/form-data" action="{{ url_for('upload_meta_video', pid=p.id) }}"><input type="file" name="video" accept="video/*" required><button type="submit">Upload result for preview</button></form>
-{% if p.video_path %}<h3>Video preview</h3><video controls playsinline src="{{ url_for('project_file', pid=p.id, filename=p.video_path.split('/')[-1]) }}"></video><p><a href="{{ url_for('project_file', pid=p.id, filename=p.video_path.split('/')[-1], download=1) }}">Download MP4</a></p>{% endif %}
-<form method="post" action="{{ url_for('make_local_video', pid=p.id) }}"><button class="secondary" type="submit">Create a basic MP4 locally from transcript + original audio</button></form>
+{% extends "base.html" %}{% block title %}{{ p.name }} · YT Auto Studio{% endblock %}{% block content %}
+<a href="{{ url_for('index') }}" class="back">← All videos</a>
+<section class="hero compact">
+  <div><p class="eyebrow">{{ p.options.ratio }} · {{ p.options.quality }}p · {{ p.options.media }}</p><h1>{{ p.name }}</h1></div>
+  <span id="badge" class="badge {{ p.status }}">{{ p.status }}</span>
 </section>
-<section class="panel"><h2>4 · Revision & memory</h2><p class="muted">Tell us what is wrong. Save it as a permanent rule to apply it to future prompts.</p>
-<form method="post" action="{{ url_for('feedback', pid=p.id) }}"><textarea name="feedback" rows="3" placeholder="e.g. Scene 2 uses irrelevant visuals. Use imagery that directly matches the narration." required></textarea><label class="check"><input type="checkbox" name="save_rule" value="yes"> Save this correction as a permanent creator rule</label><button type="submit">Save correction & update prompt</button></form>
-{% for r in revisions %}<div class="revision"><p>{{ r.feedback }}</p><small>{{ r.created_at }} · {{ "Saved as rule" if r.saved_as_rule else "Project history" }}</small></div>{% endfor %}</section>
-<section class="panel"><h2>5 · Upload to YouTube</h2>{% if not youtube_connected %}<p>Connect YouTube from the home page first.</p><a class="button" href="{{ url_for('youtube_connect') }}">Connect YouTube</a>{% else %}
-<form method="post" action="{{ url_for('youtube_upload', pid=p.id) }}"><label>Title<input name="title" maxlength="100" value="{{ seo.recommended_title or p.name }}"></label><label>Description<textarea name="description" rows="5">{{ seo.description or '' }}</textarea></label><label>Tags (comma separated)<input name="tags" value="{{ (seo.tags or [])|join(', ') }}"></label><label>Visibility<select name="privacy"><option value="private">Private — test first</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label><button type="submit" onclick="return confirm('Upload this video to YouTube with the selected visibility?')">Upload to YouTube</button></form>{% endif %}</section>
-<section class="panel"><h2>Project files</h2>{% for fname in ['transcript.txt','seo_package.json','meta_ai_prompt.txt','meta_ai_revision_prompt.txt','thumbnail.png','final_video.mp4'] %}{% if (p.id) %}<p><a href="{{ url_for('project_file', pid=p.id, filename=fname, download=1) }}">{{ fname }} ↗</a></p>{% endif %}{% endfor %}</section>
+
+<section class="card" id="progressCard">
+  <div class="progress"><div id="bar" style="width: {{ p.progress or 0 }}%"></div></div>
+  <p id="step"><strong>{{ p.step }}</strong></p>
+  {% if p.youtube_id %}<p class="ok">✓ On YouTube: <a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v={{ p.youtube_id }}">youtube.com/watch?v={{ p.youtube_id }}</a></p>{% endif %}
+  <p id="ytlink"></p>
+  {% if p.status == 'error' %}<p class="err">{{ p.error }}</p>
+  <form method="post" action="{{ url_for('retry', pid=p.id) }}"><button>Retry</button></form>{% endif %}
+  <details><summary>Show log</summary><pre id="log" class="log">{{ p.log }}</pre></details>
+</section>
+
+{% if p.video_path %}
+<section class="card two">
+  <div>
+    <h2>Video</h2>
+    <video class="player {{ 'vertical' if p.options.ratio == '9:16' else '' }}" controls preload="metadata"
+      src="{{ url_for('project_file', pid=p.id, name='final_video.mp4') }}?v={{ p.updated_at }}"></video>
+    <p><a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='final_video.mp4', download=1) }}">Download MP4</a>
+    {% if p.thumb_path %}<a class="button ghost" href="{{ url_for('project_file', pid=p.id, name='thumbnail.jpg', download=1) }}">Download thumbnail</a>{% endif %}</p>
+  </div>
+  <div>
+    <h2>YouTube details</h2>
+    {% if p.thumb_path %}<img class="thumb" src="{{ url_for('project_file', pid=p.id, name='thumbnail.jpg') }}?v={{ p.updated_at }}" alt="Thumbnail">{% endif %}
+    <form method="post" action="{{ url_for('save_seo', pid=p.id) }}">
+      <label>Title <small class="muted">(max 100)</small><input name="title" maxlength="100" value="{{ seo.title }}"></label>
+      {% if seo.title_options %}<p class="muted small">Other ideas: {% for t in seo.title_options %}<a href="#" class="pick" data-t="{{ t }}">{{ t }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      <label>Description<textarea name="description" rows="7">{{ seo.description }}</textarea></label>
+      <label>Tags (comma separated)<input name="tags" value="{{ (seo.tags or [])|join(', ') }}"></label>
+      <label>Hashtags<input name="hashtags" value="{{ (seo.hashtags or [])|join(' ') }}"></label>
+      <div class="grid">
+        <label>Visibility<select name="privacy">{% for v in ['private','unlisted','public'] %}<option {% if p.options.privacy == v %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+        <label>Category<select name="category">{% for id, n in categories %}<option value="{{ id }}" {% if p.options.category == id %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        <label class="span2">Schedule publish (optional, your local time)<input type="datetime-local" name="publish_at" value="{{ (p.options.publish_at or '')[:16] }}"></label>
+      </div>
+      <button name="do" value="save" class="ghost">Save</button>
+      {% if not p.youtube_id %}<button name="do" value="upload" {% if not yt_connected %}disabled title="Connect YouTube in Settings"{% endif %}>Upload to YouTube ↑</button>{% endif %}
+      {% if not yt_connected %}<p class="muted small">Connect YouTube once in <a href="{{ url_for('settings') }}">Settings</a> to enable upload.</p>{% endif %}
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if p.scenes %}
+<section class="card">
+  <h2>Scenes <small class="muted">– change a search word, tick “new”, or upload your own image/clip, then re-render</small></h2>
+  <form method="post" action="{{ url_for('edit_scenes', pid=p.id) }}" enctype="multipart/form-data">
+    <div class="scenes">
+    {% for s in p.scenes %}
+      <div class="scene">
+        <div class="media {{ 'vertical' if p.options.ratio == '9:16' else '' }}">
+          {% if s.image %}{% if s.kind == 'video' %}<video muted loop playsinline onmouseover="this.play()" onmouseout="this.pause()" src="{{ url_for('project_file', pid=p.id, name=s.image) }}#t=0.5"></video>
+          {% else %}<img loading="lazy" src="{{ url_for('project_file', pid=p.id, name=s.image) }}" alt="">{% endif %}{% endif %}
+        </div>
+        <small class="muted">{{ '%.1f'|format(s.start) }}–{{ '%.1f'|format(s.end) }}s · {{ s.source }}</small>
+        <input name="q{{ loop.index0 }}" value="{{ s.search_query }}" title="Search words">
+        <div class="row-tight"><label class="check"><input type="checkbox" name="new{{ loop.index0 }}"> new</label>
+        <label class="filebtn">own<input type="file" name="file{{ loop.index0 }}" accept="image/*,video/mp4,video/quicktime,video/webm"></label></div>
+      </div>
+    {% endfor %}
+    </div>
+    <button>Apply scene changes & re-render</button>
+  </form>
+</section>
+{% endif %}
+
+{% if p.segments %}
+<section class="card two">
+  <div>
+    <h2>Captions</h2>
+    <p class="muted small">One line per caption. Fix spelling here – keep the same number of lines.</p>
+    <form method="post" action="{{ url_for('edit_captions', pid=p.id) }}">
+      <textarea name="captions" rows="12">{% for s in p.segments %}{{ s.text }}
+{% endfor %}</textarea>
+      <button>Save captions & re-render</button>
+    </form>
+  </div>
+  <div>
+    <h2>Not happy? Tell the AI</h2>
+    <p class="muted small">e.g. “Scenes 3–5 should show a village, not a city”, “Use more close-ups of food”.</p>
+    <form method="post" action="{{ url_for('feedback', pid=p.id) }}">
+      <textarea name="feedback" rows="5" required></textarea>
+      <label class="check"><input type="checkbox" name="save_rule"> Remember this for all future videos</label>
+      <button>Re-plan & re-make video</button>
+    </form>
+    <form method="post" action="{{ url_for('delete', pid=p.id) }}" onsubmit="return confirm('Delete this project and its files?')">
+      <button class="ghost danger small">Delete project</button></form>
+  </div>
+</section>
+{% endif %}
+
+<script>
+document.querySelectorAll('.pick').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector('input[name=title]').value = a.dataset.t; });
+const active = {{ 'true' if p.status in ('queued','working') else 'false' }};
+if (active) {
+  const tick = async () => {
+    try {
+      const r = await fetch("{{ url_for('status', pid=p.id) }}"); const s = await r.json();
+      document.getElementById('bar').style.width = (s.progress || 0) + '%';
+      document.getElementById('step').innerHTML = '<strong>' + (s.step || '') + '</strong>';
+      document.getElementById('log').textContent = s.log;
+      const b = document.getElementById('badge'); b.textContent = s.status; b.className = 'badge ' + s.status;
+      if (!['queued','working'].includes(s.status)) { location.reload(); return; }
+    } catch (e) {}
+    setTimeout(tick, 3000);
+  };
+  tick();
+}
+</script>
 {% endblock %}

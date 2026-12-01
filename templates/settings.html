@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block title %}Settings · YT Auto Studio{% endblock %}{% block content %}
+<section class="hero compact"><div><p class="eyebrow">SETUP</p><h1>Settings</h1></div></section>
+
+<section class="card">
+  <h2>API keys <small class="muted">– all free; put them in the <code>.env</code> file (PC) or Environment (Render)</small></h2>
+  <table class="keys">
+    <tr><td>{{ '✅' if keys.gemini else '❌' }}</td><td><strong>GEMINI_API_KEY</strong> – transcription, scenes, SEO</td><td><a target="_blank" rel="noopener" href="https://aistudio.google.com/app/apikey">Get free key</a></td></tr>
+    <tr><td>{{ '✅' if keys.pexels else '⚪' }}</td><td><strong>PEXELS_API_KEY</strong> – free stock videos & photos (recommended)</td><td><a target="_blank" rel="noopener" href="https://www.pexels.com/api/">Get free key</a></td></tr>
+    <tr><td>{{ '✅' if keys.pixabay else '⚪' }}</td><td><strong>PIXABAY_API_KEY</strong> – more free stock videos & photos</td><td><a target="_blank" rel="noopener" href="https://pixabay.com/api/docs/">Get free key</a></td></tr>
+    <tr><td>{{ '✅' if keys.pollinations_key else '⚪' }}</td><td><strong>POLLINATIONS_API_KEY</strong> – optional; without it AI images still work but slower</td><td><a target="_blank" rel="noopener" href="https://enter.pollinations.ai">Optional key</a></td></tr>
+    <tr><td>{{ '✅' if keys.youtube_client else '❌' }}</td><td><strong>YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET</strong> – for uploading</td><td><a target="_blank" rel="noopener" href="https://console.cloud.google.com/apis/credentials">Google Cloud</a></td></tr>
+    <tr><td>{{ '✅' if keys.custom_video else '⚪' }}</td><td><strong>CUSTOM_VIDEO_API_URL</strong> – optional own AI-video server (e.g. Wan2.2 on a big GPU)</td><td></td></tr>
+  </table>
+  <p class="muted small">After editing <code>.env</code>, close the black window and double-click <code>start.bat</code> again.</p>
+</section>
+
+<section class="card">
+  <h2>YouTube channel</h2>
+  {% if yt_connected %}
+    <p class="ok">✓ Connected{% if token_in_env %} (token stored in Environment – survives restarts){% endif %}</p>
+  {% else %}
+    <p>Not connected.</p>
+  {% endif %}
+  <p class="muted small">Redirect URI to add in Google Cloud → Credentials → your OAuth client:<br><code>{{ redirect_uri }}</code></p>
+  <a class="button" href="{{ url_for('youtube_connect') }}">{{ 'Reconnect' if yt_connected else 'Connect YouTube' }}</a>
+  {% if yt_connected %}
+    <a class="button ghost" href="{{ url_for('settings', reveal=1) }}">Show refresh token</a>
+    <form method="post" action="{{ url_for('youtube_disconnect') }}" style="display:inline"><button class="ghost danger">Disconnect</button></form>
+  {% endif %}
+  {% if refresh_token %}
+  <div class="tokenbox">
+    <p><strong>Log in only once:</strong> copy this into your Environment as <code>YOUTUBE_REFRESH_TOKEN</code>
+    (Render → Environment, or your <code>.env</code> file). Keep it secret – it can upload to your channel.</p>
+    <textarea readonly rows="3" onclick="this.select()">{{ refresh_token }}</textarea>
+  </div>
+  {% endif %}
+  <p class="muted small">If YouTube asks you to log in again every week: Google Cloud → OAuth consent screen → Audience → <strong>Publish app</strong> (“In production”). In “Testing” mode Google expires the login after 7 days.</p>
+</section>
+
+<section class="card">
+  <h2>Back up creator rules</h2>
+  <p class="muted small">Free hosting can wipe the database. Keep your rules safe: download them, or paste the box below into an Environment variable called <code>CREATOR_RULES</code> – they are re-loaded on every start.</p>
+  <a class="button ghost" href="{{ url_for('rules_export') }}">Download rules</a>
+  <form method="post" action="{{ url_for('rules_import') }}" enctype="multipart/form-data" class="inline">
+    <input type="file" name="file" accept=".txt"><button class="ghost">Import rules file</button>
+  </form>
+  <textarea readonly rows="5" onclick="this.select()">{{ rules_env }}</textarea>
+</section>
+{% endblock %}

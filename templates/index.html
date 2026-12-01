@@ -1,15 +1,68 @@
 {% extends "base.html" %}{% block content %}
-<section class="hero"><div><p class="eyebrow">CREATOR WORKSPACE</p><h1>Your audio.<br><span>Your video workflow.</span></h1><p>Transcribe with Gemini, prepare a Meta AI prompt, review the generated MP4, remember corrections, and publish to YouTube.</p></div>
-<div class="panel connect"><h3>YouTube channel</h3>{% if youtube_connected %}<p class="ok">✓ Connected</p>{% else %}<p>Connect your channel to publish videos.</p>{% endif %}<a class="button" href="{{ url_for('youtube_connect') }}">Connect YouTube</a></div></section>
-<section class="panel"><h2>Start a project</h2><form action="{{ url_for('create_project') }}" method="post" enctype="multipart/form-data" class="formgrid">
-<label class="wide">Audio file <input type="file" name="audio" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4" required></label>
-<label>Aspect ratio<select name="ratio"><option value="9:16">9:16 — Shorts / Reels</option><option value="16:9">16:9 — YouTube landscape</option><option value="1:1">1:1 — Square</option></select></label>
-<label>Language<select name="language"><option>Hindi / Hinglish</option><option>Gujarati</option><option>English</option><option>Auto-detect</option></select></label>
-<label>Platform<select name="platform"><option>YouTube Shorts</option><option>YouTube Long Video</option><option>Instagram Reels</option><option>Facebook Reels</option><option>Multiple platforms</option></select></label>
-<label>Visual style<select name="style"><option>Cinematic slideshow</option><option>Faceless typography</option><option>Animated illustrations</option><option>Educational infographic</option></select></label>
-<div class="wide"><button type="submit">Upload audio & start →</button></div></form></section>
-<section class="panel"><h2>Creator Memory</h2><p class="muted">Rules are inserted into future prompts. Save only durable preferences here.</p>
-<form action="{{ url_for('memory_add') }}" method="post" class="inlineform"><input name="rule" placeholder="e.g. Always use large mobile-readable text" required><select name="category"><option value="preference">Permanent preference</option><option value="quality-rule">Quality rule</option><option value="avoid">Avoid this</option></select><button type="submit">Save rule</button></form>
-<div class="memorylist">{% for m in memories %}<div class="memory"><span>{{ m.rule }}</span><form method="post" action="{{ url_for('memory_toggle', mid=m.id) }}"><button class="small secondary" type="submit">{% if m.active %}Disable{% else %}Enable{% endif %}</button></form></div>{% else %}<p class="muted">No rules saved yet.</p>{% endfor %}</div></section>
-<section class="panel"><h2>Recent projects</h2>{% for p in projects %}<a class="projectrow" href="{{ url_for('project_detail', pid=p.id) }}"><span><strong>{{ p.name }}</strong><small>{{ p.created_at }} · {{ p.ratio }}</small></span><span class="status">{{ p.status }}</span></a>{% else %}<p class="muted">Your projects will appear here.</p>{% endfor %}</section>
+{% if not keys.gemini %}<div class="flash error">GEMINI_API_KEY is missing – nothing can be transcribed. See <a href="{{ url_for('settings') }}">Settings</a>.</div>{% endif %}
+{% if not keys.pexels and not keys.pixabay %}<div class="flash warn">No Pexels/Pixabay key yet: visuals will come only from the slower free AI image service. Free keys take 1 minute – see <a href="{{ url_for('settings') }}">Settings</a>.</div>{% endif %}
+
+<section class="hero">
+  <div>
+    <p class="eyebrow">AUDIO → VIDEO → YOUTUBE</p>
+    <h1>Drop your voice-over.<br><span>Get a finished video.</span></h1>
+    <p class="muted">Transcribe, plan scenes, fetch free footage, add captions, render, write SEO and upload – automatically.</p>
+  </div>
+</section>
+
+<section class="card">
+  <h2>New video</h2>
+  <form action="{{ url_for('create') }}" method="post" enctype="multipart/form-data" class="grid">
+    <label class="span2 drop">Audio file(s) – you can pick several for a batch
+      <input type="file" name="audio" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" multiple required></label>
+    <label>Format
+      <select name="ratio"><option value="9:16">9:16 · Shorts / Reels</option><option value="16:9">16:9 · Normal YouTube</option><option value="1:1">1:1 · Square</option></select></label>
+    <label>Quality
+      <select name="quality"><option value="1080" {% if not hosted %}selected{% endif %}>1080p (best)</option><option value="720" {% if hosted %}selected{% endif %}>720p (faster)</option></select></label>
+    <label>Caption script
+      <select name="script"><option value="devanagari">हिंदी (Devanagari)</option><option value="roman">Hinglish (Roman letters)</option><option value="gujarati">ગુજરાતી (Gujarati)</option><option value="english">English</option></select></label>
+    <label>Visuals
+      <select name="media"><option value="video">Stock video clips (best)</option><option value="photo">Stock photos + motion (fastest)</option><option value="ai">AI images (Pollinations)</option></select></label>
+    <label>Platform
+      <select name="platform"><option>YouTube Shorts</option><option>YouTube long video</option><option>Instagram Reels</option></select></label>
+    <label>Visual style
+      <input name="style" value="Cinematic, realistic, bright" maxlength="120"></label>
+    <label>Category
+      <select name="category">{% for id, n in categories %}<option value="{{ id }}">{{ n }}</option>{% endfor %}</select></label>
+    <label>YouTube visibility
+      <select name="privacy"><option value="private">Private (safe for testing)</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label>
+    <label>Schedule publish (optional)
+      <input type="datetime-local" name="publish_at"></label>
+    <div class="checks span2">
+      <label class="check"><input type="checkbox" name="captions" checked> Burn-in captions</label>
+      <label class="check"><input type="checkbox" name="auto_upload" {% if not yt_connected %}disabled{% endif %}> Upload to YouTube automatically when done {% if not yt_connected %}<small>(connect YouTube in Settings)</small>{% endif %}</label>
+      <label class="check"><input type="checkbox" name="ai_label"> Mark as altered/synthetic content</label>
+    </div>
+    <div class="span2"><button type="submit" class="big">Create video →</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Your videos</h2>
+  {% for p in projects %}
+  <a class="row" href="{{ url_for('project', pid=p.id) }}">
+    <span><strong>{{ p.name }}</strong><small>{{ p.created_at[:16].replace('T',' ') }} UTC · {{ p.step }}</small></span>
+    <span class="badge {{ p.status }}">{{ p.status }}{% if p.status in ('working','queued') %} {{ p.progress }}%{% endif %}</span>
+  </a>
+  {% else %}<p class="muted">Nothing yet – upload your first audio above.</p>{% endfor %}
+</section>
+
+<section class="card">
+  <h2>Creator rules <small class="muted">– remembered for every future video</small></h2>
+  <form action="{{ url_for('rule_add') }}" method="post" class="inline">
+    <input name="rule" placeholder="e.g. Never show alcohol. Prefer Indian locations and people." required>
+    <button type="submit">Add rule</button>
+  </form>
+  <div class="rules">{% for r in rules %}
+    <div class="rule {% if not r.active %}off{% endif %}"><span>{{ r.rule }}</span>
+      <form method="post" action="{{ url_for('rule_toggle', rid=r.id) }}"><button class="small ghost">{{ 'Disable' if r.active else 'Enable' }}</button></form>
+      <form method="post" action="{{ url_for('rule_delete', rid=r.id) }}"><button class="small ghost danger">✕</button></form>
+    </div>{% else %}<p class="muted">No rules yet.</p>{% endfor %}</div>
+</section>
+{% if projects|selectattr('status','in',['queued','working'])|list %}<script>setTimeout(()=>location.reload(), 8000)</script>{% endif %}
 {% endblock %}

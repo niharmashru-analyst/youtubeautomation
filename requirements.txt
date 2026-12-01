@@ -1,7 +1,9 @@
 Flask>=3.0,<4
-gunicorn>=22,<24
+gunicorn>=22,<24; platform_system != "Windows"
+python-dotenv>=1.0
+requests>=2.31
 google-genai>=1.0
-Pillow>=10.0
+Pillow>=10.4
 imageio-ffmpeg>=0.5
 google-api-python-client>=2.120
 google-auth>=2.28

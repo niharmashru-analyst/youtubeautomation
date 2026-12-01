@@ -1,124 +1,117 @@
-# AI Video Studio (Free-quota-first starter)
+# YT Auto Studio
 
-A Flask application for:
-- Uploading audio and asking Gemini to transcribe it.
-- Generating SEO metadata and a Meta AI scene prompt.
-- Editing the transcript and saving persistent creator rules in SQLite.
-- Manually uploading a Meta AI-generated MP4 for preview/revision workflow.
-- Creating a simple typographic slideshow MP4 with the original audio using FFmpeg.
-- Connecting YouTube with OAuth and uploading an MP4 with title, description, tags and visibility.
-- Creating a simple thumbnail locally from the first slide (no paid image API required).
+**Audio daalo → poori video YouTube par.** Sab kuch free tools se.
 
-## Important limitation: Meta AI integration
+What happens automatically after you upload a voice-over:
 
-This starter does **not** claim to automate Meta AI itself. There is no assumed private/browser automation. It creates a prompt you can copy to Meta AI, then lets you upload the MP4 that Meta AI returns. It previews that result and saves corrections. To automatically send revision prompts and retrieve video output, Meta must provide supported API access for your account/use case.
+1. **Gemini** transcribes it with timings (Hindi, Hinglish, Gujarati, English).
+2. **Gemini** splits it into scenes and writes the title, description, tags, hashtags and thumbnail text.
+3. Each scene gets a **free visual**: Pexels/Pixabay stock **video clips** or photos (with slow camera motion), or free AI images from Pollinations. If nothing is found, it uses a coloured background.
+4. **FFmpeg** renders the video with **captions timed to your voice** (proper हिंदी / ગુજરાતી fonts included).
+5. A **thumbnail** is made.
+6. The video is **uploaded to YouTube** (automatically or after you check it), optionally scheduled.
 
-## 1. Requirements
+You can then fix a scene (new search word, new clip, or your own image/clip), fix caption spelling, or tell the AI what to change.
+Tick "Remember" and that correction becomes a permanent rule for every future video.
 
-- Python 3.11+ recommended.
-- Git.
-- A Gemini API key from Google AI Studio.
-- For YouTube: a Google Cloud project with YouTube Data API v3 enabled and OAuth web client credentials.
-- For local MP4 generation: `imageio-ffmpeg` downloads/uses an FFmpeg binary. Some deployment platforms may restrict memory/time, especially on free plans.
+You can upload **many audio files at once**. They are processed one after another in the background.
 
-## 2. Run locally on Windows
+---
 
-Open PowerShell in this folder:
+## Where to run it
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-Copy-Item .env.example .env
-```
+| | Your Windows PC (recommended) | Render free |
+|---|---|---|
+| Speed | Fast (a 60 s Short in a few minutes) | Very slow (0.1 CPU) |
+| Data kept? | Yes, always | Wiped on every restart/redeploy |
+| YouTube login | Once | Once, if you save `YOUTUBE_REFRESH_TOKEN` |
+| Cost | Free | Free |
 
-Edit `.env` and fill in your keys. PowerShell does not automatically load `.env`; either set variables in the terminal or use the commands below after editing:
+---
 
-```powershell
-$env:FLASK_SECRET_KEY="a-long-random-secret"
-$env:GEMINI_API_KEY="YOUR_GEMINI_KEY"
-$env:GEMINI_MODEL="gemini-2.5-flash"
-$env:YOUTUBE_CLIENT_ID="YOUR_CLIENT_ID"
-$env:YOUTUBE_CLIENT_SECRET="YOUR_CLIENT_SECRET"
-python app.py
-```
+## A. Run on your Windows PC (step by step)
 
-Open http://127.0.0.1:5000
+1. Install **Python 3.12** from https://www.python.org/downloads/ and tick **"Add python.exe to PATH"** on the first install screen.
+2. Unzip this folder somewhere, e.g. `Documents\yt-auto-studio`.
+3. Double-click **`start.bat`**.
+   - The first time, it installs everything (5–10 minutes, only once).
+   - Notepad then opens the `.env` file. Paste your keys (see section C), **save**, and close Notepad.
+4. Your browser opens at **http://127.0.0.1:5000**. Keep the black window open while you use the app.
+5. Next time, just double-click `start.bat` again.
 
-## 3. Get a Gemini API key
+Changed something in `.env`? Close the black window and run `start.bat` again.
+Keep the laptop on charger while rendering.
 
-1. Visit https://aistudio.google.com/app/apikey
-2. Sign in and create an API key.
-3. Keep the key private. Do not put it in HTML/JavaScript or commit it to GitHub.
-4. Add it as `GEMINI_API_KEY` in Render Environment or local environment.
-5. Review current free tier and model quotas: https://ai.google.dev/gemini-api/docs/pricing and https://ai.google.dev/gemini-api/docs/models
+---
 
-Free quotas and available models change. This app uses `GEMINI_MODEL` as a configurable setting. If `gemini-2.5-flash` is no longer available for your account, choose an eligible current model listed in AI Studio and update the environment variable. The app does not automatically fall back to a paid model.
+## B. Run on Render (online, free, slow)
 
-## 4. Connect YouTube (official OAuth)
+1. Put this folder in a **private** GitHub repository. `.env` and `data/` are ignored automatically; never upload them.
+2. Render → **New → Blueprint** → pick the repo. It uses the `Dockerfile` (ffmpeg and fonts included).
+3. Fill in the Environment values it asks for. **`APP_PASSWORD` is required** online, otherwise anyone could post to your channel.
+4. In Google Cloud, add the redirect URI `https://YOUR-APP.onrender.com/youtube/callback`.
+5. Open the app → Settings → **Connect YouTube**. Copy the refresh token it shows into Render → Environment → `YOUTUBE_REFRESH_TOKEN`.
+6. Settings → copy your rules box into the `CREATOR_RULES` Environment variable so your rules survive restarts.
+7. Use **720p** and **"Stock photos"** on Render to keep rendering time reasonable. The free service sleeps after ~15 minutes without visits, so keep the project page open while a video is being made.
 
-1. Open https://console.cloud.google.com/
-2. Create a project or choose an existing project.
-3. Go to APIs & Services → Library → enable **YouTube Data API v3**.
-4. Go to Google Auth Platform / OAuth consent screen and configure the app details and test users as required.
-5. In APIs & Services → Credentials, create **OAuth client ID** → **Web application**.
-6. Add an Authorized redirect URI:
-   - Local: `http://127.0.0.1:5000/youtube/callback`
-   - Render: `https://YOUR-APP-NAME.onrender.com/youtube/callback`
-7. Copy Client ID and Client Secret to `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET` environment variables.
-8. Run the app and click **Connect YouTube**. Sign in to the correct channel account and approve permissions.
-9. Generate or upload a video, review title/description/tags/visibility, then click **Upload to YouTube**.
+---
 
-The app requests upload and management scopes. Keep OAuth secrets private. Do not publish the client secret in GitHub. Use private visibility for initial tests. Google may restrict uploads from unverified API projects; see current YouTube API policies:
-- https://developers.google.com/youtube/v3/guides/authentication
-- https://developers.google.com/youtube/v3/docs/videos/insert
-- https://developers.google.com/youtube/v3/docs/thumbnails/set
-- https://developers.google.com/youtube/v3/getting-started
+## C. Getting the free keys
 
-A successful upload returns a YouTube video URL. Thumbnail upload may fail if the channel/API project is not eligible; the app reports that separately.
+### Gemini (required)
+https://aistudio.google.com/app/apikey → **Create API key** → paste into `GEMINI_API_KEY`.
+Each video uses about 2 Gemini calls. Free daily limits change; if they are reached, the app waits/retries or tells you, and **never switches to a paid service**.
 
-## 5. Deploy to Render + GitHub
+### Pexels and Pixabay (strongly recommended, free)
+- Pexels: https://www.pexels.com/api/ → sign up → copy the key into `PEXELS_API_KEY`.
+- Pixabay: https://pixabay.com/api/docs/ → log in → your key is shown in the "Parameters" section → `PIXABAY_API_KEY`.
 
-1. Create a new GitHub repository, e.g. `ai-video-studio`.
-2. Upload these files (do not upload `.env`, API keys, database files, audio, or videos).
-3. On Render choose **New → Blueprint** and connect the repository, or create a Python Web Service manually.
-4. Set build command: `pip install -r requirements.txt`
-5. Set start command: `gunicorn app:app --workers 1 --threads 2 --timeout 900`
-6. Add Environment variables:
-   - `FLASK_SECRET_KEY`: long random secret
-   - `GEMINI_API_KEY`: key from AI Studio
-   - `GEMINI_MODEL`: eligible model ID
-   - `YOUTUBE_CLIENT_ID`
-   - `YOUTUBE_CLIENT_SECRET`
-7. Update the OAuth redirect URI in Google Cloud to the exact deployed URL `/youtube/callback`.
-8. Redeploy and click Connect YouTube.
+Without either key, only Pollinations AI images are used. They are free but slow without a key: about 1 image every 15 seconds.
 
-### Data persistence warning
+### YouTube upload (one-time setup, ~10 minutes)
+1. https://console.cloud.google.com/ → create a project (any name).
+2. **APIs & Services → Library** → search **YouTube Data API v3** → **Enable**.
+3. **Google Auth Platform / OAuth consent screen** → External → fill app name and your email. Under **Audience**, add your own Gmail as a test user.
+4. **Clients / Credentials → Create OAuth client → Web application**.
+   Authorized redirect URI: `http://127.0.0.1:5000/youtube/callback` (PC) and/or your Render URL + `/youtube/callback`.
+5. Copy the **Client ID** and **Client secret** into `.env` (`YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`) and restart.
+6. **Important – so you don't have to log in every week:** OAuth consent screen → Audience → **Publish app** ("In production").
+   You don't need Google verification for your own channel. On login you'll see "Google hasn't verified this app": click **Advanced → Go to … (unsafe)**. It's your own app.
+   In "Testing" mode Google expires the login every 7 days.
+7. In the app: **Settings → Connect YouTube** → pick your channel → Allow. Done.
 
-Render's free service filesystem is ephemeral. SQLite project history, saved rules, OAuth tokens, and uploaded files can be lost when the service restarts/redeploys. This starter works best locally for persistent experiments. For reliable hosted persistence, attach a persistent disk (usually paid) or migrate project data/files to a durable database/storage service. Never rely on free ephemeral storage as permanent memory.
+Notes:
+- Start with **Private** uploads until you're happy with the results.
+- YouTube may lock uploads from brand-new, unverified API projects to private. If that happens, apply for an API audit in Google Cloud, or upload as private and switch to public by hand in YouTube Studio.
+- Custom thumbnails need a phone-verified channel. Shorts don't use custom thumbnails.
+- Vertical videos up to 3 minutes are uploaded as Shorts (`#Shorts` is added).
+- If a video uses AI-generated images, it is marked as altered/synthetic content, as YouTube requires for realistic AI visuals.
 
-## 6. How to use
+---
 
-1. Upload an audio file.
-2. Choose aspect ratio, language, platform and style.
-3. The app generates transcript, SEO JSON and `meta_ai_prompt.txt`.
-4. Copy the prompt into Meta AI manually and generate your slideshow.
-5. Upload Meta AI's returned MP4 in the project page to preview it.
-6. Enter feedback. Tick “Save as a permanent creator rule” to remember it for future prompts.
-7. Or click “Create a basic MP4 locally” to create a typography slideshow from the transcript and original audio.
-8. Review metadata and upload to YouTube.
+## D. Optional: your own AI video model (Wan2.2 etc.)
 
-## 7. Free-cost guarantees and limitations
+Models like Wan2.2 need an NVIDIA GPU with at least 24 GB memory, so they can't run on a normal laptop or free hosting.
+If you ever have such a machine (or rent one), run a small server there that accepts
+`POST {prompt, width, height, seconds}` and returns an MP4. Then put its address in `CUSTOM_VIDEO_API_URL`.
+Choose "Stock video clips" or "AI images" as the visual type, and each scene will try your server first.
 
-- The code does not intentionally call OpenAI image-generation APIs or any paid image API.
-- Gemini API usage is limited by the account's current free quota; if quota is exhausted, the task errors rather than switching providers.
-- YouTube Data API generally has no per-upload fee, but uses project quota and policy restrictions.
-- FFmpeg is free software, but hosting CPU/RAM/time and storage are limited on free plans.
-- Meta AI generation remains a manual step unless an officially supported API is available.
-- The local thumbnail is a simple generated image, not an image-generation model output. You can use the prompt in ChatGPT manually if you prefer.
-- Do not publish copyrighted audio/visuals without the necessary rights.
+---
 
-## 8. Security notes
+## Files
 
-This is a starter for personal use, not a hardened public multi-user app. Add authentication before making it public. Do not expose it to strangers with your OAuth tokens. Use a strong `FLASK_SECRET_KEY`; never commit `.env`, OAuth secrets, tokens or user media to GitHub.
+| File | What it does |
+|---|---|
+| `app.py` | Web pages and buttons |
+| `jobs.py` | Background queue running the whole pipeline |
+| `ai.py` | Gemini: timed transcript, scene plan, SEO |
+| `visuals.py` | Free visuals: Pexels, Pixabay, Pollinations, fallback |
+| `render.py` | FFmpeg video, captions, thumbnail |
+| `youtube_api.py` | Official YouTube upload |
+| `db.py` | Local SQLite storage (`data/`) |
+| `fonts/` | Noto Sans fonts (SIL Open Font License, see `fonts/OFL.txt`) |
+
+## Rules to stay safe on YouTube
+- Only use audio you own or have rights to.
+- Pexels/Pixabay footage is free to use. The app credits the sources in the description anyway.
+- Don't use the app to publish misleading content. Review before making videos public.
