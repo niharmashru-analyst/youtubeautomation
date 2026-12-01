@@ -425,6 +425,12 @@ def google_disconnect(service):
     return redirect(url_for("settings"))
 
 
+@app.errorhandler(404)
+def not_found(e):
+    is_project = request.path.startswith("/project/")
+    return render_template("notfound.html", is_project=is_project, hosted=HOSTED), 404
+
+
 @app.route("/health")
 def health():
     return {"ok": True}

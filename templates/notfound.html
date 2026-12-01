@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block content %}
+<section class="card narrow" style="max-width:620px">
+  <h1>Page not found</h1>
+  {% if is_project %}
+    <p>This video project doesn't exist anymore.</p>
+    {% if hosted %}<p class="muted">On free hosting (Render), every restart or redeploy <strong>deletes all projects and files</strong>.
+    Videos already saved to Google Drive are safe. Just upload the audio again.</p>{% endif %}
+  {% else %}
+    <p class="muted">This address doesn't exist in the app. If you just updated the code, wait until the new deploy is live.</p>
+  {% endif %}
+  <a class="button" href="{{ url_for('index') }}">Go to Studio</a>
+</section>
+{% endblock %}
