@@ -48,7 +48,9 @@ Keep the laptop on charger while rendering.
 ## B. Run on Render (online, free, slow)
 
 1. Put this folder in a **private** GitHub repository. `.env` and `data/` are ignored automatically; never upload them.
-2. Render → **New → Blueprint** → pick the repo. It uses the `Dockerfile` (ffmpeg and fonts included).
+2. Render → **New → Blueprint** → pick the repo. It uses the `Dockerfile` (ffmpeg and Hindi/Gujarati text support included).
+   If you already have an older **Python** service, don't reuse it: its old start command and missing text libraries cause problems.
+   Delete it and create the Blueprint (Docker) service instead.
 3. Fill in the Environment values it asks for. **`APP_PASSWORD` is required** online, otherwise anyone could post to your channel.
 4. In Google Cloud, add the redirect URI `https://YOUR-APP.onrender.com/google/callback`.
 5. Open the app → Settings → **Connect Drive**. Copy the refresh token it shows into Render → Environment → `DRIVE_REFRESH_TOKEN`. Do the same for YouTube if you use it.
@@ -106,6 +108,11 @@ If you ever have such a machine (or rent one), run a small server there that acc
 Choose "Stock video clips" or "AI images" as the visual type, and each scene will try your server first.
 
 ---
+
+## Something stuck?
+Open **`/diagnostics`** in the app (e.g. `https://your-app.onrender.com/diagnostics`, after logging in).
+It shows whether the background worker is running, what it is working on, whether FFmpeg works, and which keys are set.
+On a project page, open **Show log**. Send these two things when asking for help.
 
 ## Files
 

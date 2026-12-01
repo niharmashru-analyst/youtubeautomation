@@ -163,6 +163,7 @@ def project(pid):
 
 @app.route("/project/<pid>/status")
 def status(pid):
+    jobs.start()  # revives the background worker if it stopped
     p = need(pid)
     return jsonify({k: p.get(k) for k in ("status", "step", "progress", "youtube_id", "error")} |
                    {"log": (p.get("log") or "")[-6000:]})
@@ -427,6 +428,25 @@ def google_disconnect(service):
 @app.route("/health")
 def health():
     return {"ok": True}
+
+
+@app.route("/diagnostics")
+def diagnostics():
+    """Quick self-check: open /diagnostics after logging in and send the result if something is stuck."""
+    import shutil
+    import render
+    from PIL import features
+    jobs.start()
+    info = {"worker": jobs.health(), "hosted": HOSTED, "data_dir": str(db.DATA), "keys": key_status(),
+            "pillow_text_shaping_raqm": features.check("raqm"), "system_ffmpeg": shutil.which("ffmpeg")}
+    try:
+        info["ffmpeg_used"] = render.ffmpeg_exe()
+        import subprocess
+        out = subprocess.run([info["ffmpeg_used"], "-hide_banner", "-version"], capture_output=True, text=True, timeout=30)
+        info["ffmpeg_ok"] = out.returncode == 0
+    except Exception as e:  # noqa: BLE001
+        info["ffmpeg_error"] = str(e)[:300]
+    return info
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@ import google_drive
 _q = queue.Queue()
 _started = False
 _lock = threading.Lock()
+_thread = None
+_current = {"pid": None, "since": None}
 
 LANG_CODE = {"devanagari": "hi", "roman": "hi", "gujarati": "gu", "english": "en"}
 
@@ -25,29 +27,48 @@ def enqueue(pid, action="full", **kw):
 
 
 def start():
-    global _started
+    """Start the background worker (and restart it if it ever died)."""
+    global _started, _thread
     with _lock:
-        if _started:
-            return
-        _started = True
-        for pid in db.unfinished_projects():  # resume work interrupted by a restart
-            _q.put((pid, "full", {}))
-        threading.Thread(target=_worker, daemon=True, name="studio-worker").start()
+        if not _started:
+            _started = True
+            for pid in db.unfinished_projects():  # resume work interrupted by a restart
+                _q.put((pid, "full", {}))
+        if _thread is None or not _thread.is_alive():
+            _thread = threading.Thread(target=_worker, daemon=True, name="studio-worker")
+            _thread.start()
+
+
+def health():
+    import time
+    return {"worker_alive": bool(_thread and _thread.is_alive()), "queue_size": _q.qsize(),
+            "working_on": _current["pid"],
+            "working_for_s": int(time.time() - _current["since"]) if _current["since"] else 0}
 
 
 def _worker():
+    import time
     while True:
-        pid, action, kw = _q.get()
+        try:
+            pid, action, kw = _q.get()
+        except Exception:  # noqa: BLE001
+            continue
+        _current.update(pid=pid, since=time.time())
         try:
             if action == "_callable":
                 kw["fn"]()
             else:
+                db.log(pid, "Job started")
                 run(pid, action, **kw)
-        except Exception as e:  # noqa: BLE001
-            db.log(pid, "ERROR: " + str(e))
-            db.log(pid, traceback.format_exc()[-1200:])
-            db.update_project(pid, status="error", step="Failed – see log", error=str(e)[:800])
+        except BaseException as e:  # noqa: BLE001 – never let the worker die
+            try:
+                db.log(pid, "ERROR: " + str(e))
+                db.log(pid, traceback.format_exc()[-1200:])
+                db.update_project(pid, status="error", step="Failed – see log", error=str(e)[:800])
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
         finally:
+            _current.update(pid=None, since=None)
             _q.task_done()
 
 
@@ -67,6 +88,8 @@ def run(pid, action="full", feedback="", scene_ids=None):
     audio = Path(p["audio_path"])
 
     # 1. duration + transcript
+    if not p.get("duration"):
+        _step(pid, "Reading audio", 3)
     duration = p.get("duration") or render.media_duration(audio)
     db.update_project(pid, duration=duration)
     segments = p.get("segments") or []

@@ -33,15 +33,18 @@ def ffmpeg_exe():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def run(cmd, timeout=1800):
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def run(cmd, timeout=3600):
+    if cmd and cmd[0] == ffmpeg_exe() and "-nostdin" not in cmd:
+        cmd = [cmd[0], "-nostdin", *cmd[1:]]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         raise RenderError("FFmpeg failed: " + (r.stderr or "")[-1500:])
     return r
 
 
 def media_duration(path):
-    r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=120)
+    r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-nostdin", "-i", str(path)], capture_output=True,
+                       text=True, errors="replace", timeout=120, stdin=subprocess.DEVNULL)
     m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", r.stderr or "")
     if not m:
         raise RenderError("Could not read the audio length. Is the file a valid audio file?")
@@ -178,7 +181,7 @@ def render_scene(idx, scene, folder, w, h, captions, out, ffmpeg):
     filters.append(f"[{last}]format=yuv420p[out]")
     cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", *inputs,
            "-filter_complex", ";".join(filters), "-map", "[out]", "-frames:v", str(frames), "-an",
-           "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "veryfast"), "-crf", "22",
+           "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET") or ("ultrafast" if os.environ.get("RENDER") else "veryfast"), "-crf", "22",
            "-pix_fmt", "yuv420p", "-r", str(FPS), str(out)]
     run(cmd)
 
